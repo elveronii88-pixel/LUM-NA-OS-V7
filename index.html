@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lumina Cloud OS | Neura AI</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@200;400;700&display=swap" rel="stylesheet">
+    <style>
+        :root { --gold: #FFD700; --bg: #020202; --cyan: #00f2ff; --glass: rgba(255,255,255,0.03); --border: rgba(255,255,255,0.08); }
+        * { box-sizing: border-box; font-family: 'Plus Jakarta Sans', sans-serif; }
+        body { margin: 0; background: var(--bg); color: #fff; overflow: hidden; height: 100vh; }
+
+        /* SİBER ARKA PLAN */
+        #bg-canvas { position: fixed; inset: 0; z-index: -1; opacity: 0.3; }
+
+        /* DASHBOARD */
+        #main-ui { display: none; padding: 25px; height: 100vh; overflow-y: auto; z-index: 1; position: relative; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 20px; }
+        .box { background: var(--glass); border: 1px solid var(--border); padding: 25px; border-radius: 24px; backdrop-filter: blur(15px); }
+        
+        /* DOSYA SİSTEMİ TASARIMI */
+        #drop-zone { border: 2px dashed #333; padding: 40px; border-radius: 20px; text-align: center; color: #666; cursor: pointer; transition: 0.3s; margin-bottom: 20px; }
+        #drop-zone:hover, #drop-zone.active { border-color: var(--gold); color: var(--gold); background: rgba(255,215,0,0.05); }
+
+        .file-card { background: rgba(255,255,255,0.02); padding: 15px; border-radius: 15px; margin-top: 10px; display: flex; align-items: center; justify-content: space-between; border: 1px solid transparent; transition: 0.2s; }
+        .file-card:hover { border-color: var(--cyan); background: rgba(0, 242, 255, 0.05); }
+        .file-info { display: flex; align-items: center; gap: 12px; cursor: pointer; flex: 1; }
+        .file-actions { display: flex; gap: 10px; }
+        
+        .action-btn { font-size: 0.7rem; padding: 5px 10px; border-radius: 8px; cursor: pointer; border: 1px solid #333; background: transparent; color: #ccc; }
+        .download-btn { border-color: var(--gold); color: var(--gold); }
+        .delete-btn { border-color: #ff4d4d; color: #ff4d4d; }
+
+        /* AUTH (GİZLİ ŞİFRELEME) */
+        #login-screen { position: fixed; inset: 0; background: #000; z-index: 10000; display: flex; align-items: center; justify-content: center; }
+        .login-card { background: #0a0a0a; border: 1px solid var(--gold); padding: 40px; border-radius: 30px; width: 380px; text-align: center; }
+        input, select { width: 100%; background: #111; border: 1px solid #222; padding: 15px; color: #fff; border-radius: 12px; margin-bottom: 15px; outline: none; }
+        .btn-main { width: 100%; background: var(--gold); color: #000; border: none; padding: 15px; border-radius: 12px; font-weight: 800; cursor: pointer; }
+
+        /* MONITOR */
+        .stat-line { height: 4px; background: #111; border-radius: 2px; margin: 8px 0; overflow: hidden; }
+        .stat-fill { height: 100%; background: var(--cyan); width: 0%; transition: 0.5s; }
+    </style>
+</head>
+<body>
+
+    <canvas id="bg-canvas"></canvas>
+
+    <div id="login-screen">
+        <div class="login-card">
+            <h2 style="color:var(--gold)">LUMINA CLOUD</h2>
+            <div id="auth-1">
+                <select id="user-select"></select>
+                <button class="btn-main" onclick="step2()">SİSTEME BAĞLAN</button>
+            </div>
+            <div id="auth-2" style="display:none;">
+                <input type="password" id="pass-input" placeholder="Şifre">
+                <button class="btn-main" onclick="verifyAuth()">DOĞRULA</button>
+            </div>
+            <div id="auth-3" style="display:none;">
+                <input type="password" id="new-pass" placeholder="Kalıcı Şifre Belirleyin">
+                <button class="btn-main" onclick="savePermanent()">KAYDET</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="main-ui">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:30px;">
+            <div>
+                <h1 id="user-welcome" style="margin:0; font-weight:200;">...</h1>
+                <span id="role-badge" style="color:var(--gold); font-size:0.7rem; font-weight:bold;">...</span>
+            </div>
+            <button onclick="location.reload()" style="background:none; border:1px solid #222; color:#444; cursor:pointer; padding:8px 15px; border-radius:10px;">OTURUMU KAPAT</button>
+        </div>
+
+        <div class="grid">
+            <div class="box">
+                <h3>CLOUD DRIVE</h3>
+                <div id="drop-zone" ondragover="dz(event, true)" ondragleave="dz(event, false)" ondrop="handleFileDrop(event)">
+                    Dosyaları Buraya Sürükle <br> <small>(Açmak için ismine tıkla)</small>
+                </div>
+                <div id="file-container"></div>
+            </div>
+
+            <div class="box">
+                <h3 style="color:var(--cyan)">SİSTEM KAYNAKLARI</h3>
+                <p style="font-size:0.7rem; color:#555;">NEURA AI Veri İşleme Birimi</p>
+                <label style="font-size:0.6rem;">RAM</label>
+                <div class="stat-line"><div id="ram-bar" class="stat-fill"></div></div>
+                <label style="font-size:0.6rem;">CPU</label>
+                <div class="stat-line"><div id="cpu-bar" class="stat-fill" style="background:var(--gold)"></div></div>
+                <div id="terminal-mini" style="font-family:monospace; font-size:0.6rem; color:#333; margin-top:15px; height:100px; overflow:hidden;"></div>
+            </div>
+
+            <div class="box" id="ceo-panel" style="display:none;">
+                <h3 style="color:var(--gold)">YÖNETİM PANELİ</h3>
+                <input type="text" id="p-name" placeholder="Personel Adı">
+                <input type="text" id="p-role" placeholder="Pozisyon">
+                <input type="text" id="p-otp" placeholder="Geçici Şifre">
+                <button class="btn-main" style="padding:10px;" onclick="addPersonel()">PERSONEL EKLE</button>
+                <div id="staff-render" style="margin-top:15px;"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- ARKA PLAN ---
+        const canvas = document.getElementById('bg-canvas');
+        const ctx = canvas.getContext('2d');
+        let w, h, lines = [];
+        function initBg() { w = canvas.width = window.innerWidth; h = canvas.height = window.innerHeight; lines = Array(Math.floor(w/20)).fill(0); }
+        function drawBg() { ctx.fillStyle = 'rgba(0,0,0,0.05)'; ctx.fillRect(0,0,w,h); ctx.fillStyle = '#0a0a0a'; lines.forEach((y, i) => { ctx.fillRect(i*20, y, 1, 30); lines[i] = y > h ? 0 : y + Math.random()*15; }); requestAnimationFrame(drawBg); }
+        initBg(); drawBg();
+
+        // --- AUTH & DATA ---
+        let users = JSON.parse(localStorage.getItem('lumina_users')) || [{id:1, name:"Arel Ö.", role:"CEO", otp:"AREL2026", type:"CEO"}];
+        let currentUser = null;
+        let cloudStorage = []; // Dosya verilerini geçici olarak tutar
+
+        function loadLogin() {
+            const sel = document.getElementById('user-select');
+            sel.innerHTML = '<option value="">Kullanıcı Seçin</option>';
+            users.forEach(u => sel.innerHTML += `<option value="${u.id}">${u.name}</option>`);
+        }
+        loadLogin();
+
+        function step2() {
+            const id = document.getElementById('user-select').value;
+            if(!id) return;
+            currentUser = users.find(u => u.id == id);
+            document.getElementById('auth-1').style.display = "none";
+            document.getElementById('auth-2').style.display = "block";
+        }
+
+        function verifyAuth() {
+            const p = document.getElementById('pass-input').value;
+            const saved = localStorage.getItem('up_' + currentUser.id);
+            if(!saved ? p === currentUser.otp : p === saved) {
+                !saved ? (document.getElementById('auth-2').style.display="none", document.getElementById('auth-3').style.display="block") : launch();
+            } else alert("ERİŞİM ENGELLENDİ: Şifre Hatalı");
+        }
+
+        function savePermanent() {
+            localStorage.setItem('up_' + currentUser.id, document.getElementById('new-pass').value);
+            launch();
+        }
+
+        function launch() {
+            document.getElementById('login-screen').style.display = "none";
+            document.getElementById('main-ui').style.display = "block";
+            document.getElementById('user-welcome').innerText = currentUser.name;
+            document.getElementById('role-badge').innerText = currentUser.role;
+            if(currentUser.type === "CEO") {
+                document.getElementById('ceo-panel').style.display = "block";
+                renderStaff();
+            }
+            startStats();
+            renderCloudFiles();
+        }
+
+        // --- CLOUD SİSTEMİ (DOSYA İŞLEME) ---
+        function dz(e, a) { e.preventDefault(); document.getElementById('drop-zone').className = a ? "active" : ""; }
+
+        function handleFileDrop(e) {
+            e.preventDefault(); dz(e, false);
+            const files = e.dataTransfer.files;
+            
+            for(let f of files) {
+                const reader = new FileReader();
+                reader.onload = function(event) {
+                    const fileObj = {
+                        id: Date.now() + Math.random(),
+                        name: f.name,
+                        size: (f.size / 1024).toFixed(1) + " KB",
+                        type: f.type,
+                        content: event.target.result, // Dosyanın gerçek datası (Base64)
+                        owner: currentUser.name
+                    };
+                    saveToCloud(fileObj);
+                };
+                reader.readAsDataURL(f); // Dosyayı oku
+            }
+        }
+
+        function saveToCloud(obj) {
+            let db = JSON.parse(localStorage.getItem('lumina_cloud') || "[]");
+            db.push(obj);
+            try {
+                localStorage.setItem('lumina_cloud', JSON.stringify(db));
+                renderCloudFiles();
+            } catch(e) {
+                alert("Depolama dolu! Çok büyük dosya yüklediniz.");
+            }
+        }
+
+        function renderCloudFiles() {
+            const container = document.getElementById('file-container');
+            const db = JSON.parse(localStorage.getItem('lumina_cloud') || "[]");
+            container.innerHTML = db.map(f => `
+                <div class="file-card">
+                    <div class="file-info" onclick="openFile('${f.id}')">
+                        <span style="font-size:1.2rem;">${f.type.includes('image') ? '🖼️' : '📄'}</span>
+                        <div>
+                            <div style="font-size:0.8rem; font-weight:bold;">${f.name}</div>
+                            <div style="font-size:0.6rem; color:#555;">${f.size} | Sahibi: ${f.owner}</div>
+                        </div>
+                    </div>
+                    <div class="file-actions">
+                        <button class="action-btn download-btn" onclick="downloadFile('${f.id}')">İndir</button>
+                        <button class="action-btn delete-btn" onclick="deleteFile('${f.id}')">Sil</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function openFile(id) {
+            const db = JSON.parse(localStorage.getItem('lumina_cloud') || "[]");
+            const file = db.find(f => f.id == id);
+            if(file.type.includes('image')) {
+                const win = window.open("");
+                win.document.write(`<img src="${file.content}" style="max-width:100%">`);
+            } else {
+                alert("Bu dosya türü için önizleme yapılamıyor, lütfen indirin.");
+            }
+        }
+
+        function downloadFile(id) {
+            const db = JSON.parse(localStorage.getItem('lumina_cloud') || "[]");
+            const file = db.find(f => f.id == id);
+            const link = document.createElement('a');
+            link.href = file.content;
+            link.download = file.name;
+            link.click();
+        }
+
+        function deleteFile(id) {
+            let db = JSON.parse(localStorage.getItem('lumina_cloud') || "[]");
+            localStorage.setItem('lumina_cloud', JSON.stringify(db.filter(f => f.id != id)));
+            renderCloudFiles();
+        }
+
+        // --- DİĞER FONKSİYONLAR ---
+        function startStats() {
+            setInterval(() => {
+                document.getElementById('ram-bar').style.width = Math.random()*50 + 20 + "%";
+                document.getElementById('cpu-bar').style.width = Math.random()*70 + 10 + "%";
+                const t = document.getElementById('terminal-mini');
+                t.innerHTML = `> Veri bloğu #${Math.floor(Math.random()*999)} işlendi...<br>` + t.innerHTML;
+            }, 2000);
+        }
+
+        function addPersonel() {
+            const n = document.getElementById('p-name').value;
+            const r = document.getElementById('p-role').value;
+            const o = document.getElementById('p-otp').value;
+            if(!n || !r || !o) return;
+            users.push({id:Date.now(), name:n, role:r, otp:o, type:"STAFF"});
+            localStorage.setItem('lumina_users', JSON.stringify(users));
+            location.reload();
+        }
+
+        function renderStaff() {
+            document.getElementById('staff-render').innerHTML = users.filter(u=>u.type!=="CEO").map(u => `<div class="file-card"><span>${u.name} (${u.role})</span></div>`).join('');
+        }
+    </script>
+</body>
+</html>
